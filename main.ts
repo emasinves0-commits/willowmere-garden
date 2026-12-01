@@ -1,16 +1,22 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Willowmere Garden — entrypoint for the best-gardening-game bounty (Node 22, standard library only).
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// The game lives in game/ as plain static files a desktop browser loads offline: game/index.html
+// plus its ES modules under game/src/, no library and no network request. This program hands the
+// entry in: it copies game/ and screenshots/ from beside this file to the output directory and
+// writes dossier.json there with the vendored make.fun library — the summary the judge reads,
+// screenshots included (the first by name, 1-cover.jpg, is the cover).
+//
+// Willowmere Garden is a Cotswolds valley gardening game: 40 beds, 7 crops on 2–8 day schedules,
+// soil moisture and richness carried overnight, companion planting, a 3-day weather forecast and
+// village orders with deadlines, played over a 28-day season. Serve it locally with
+// `node serve.ts`, then open http://localhost:8080. Outside the grader's container,
+// MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// Before copying anything, a preflight checks the pieces the dossier builder will need and stops
+// with a plain-language message if one is missing, so a broken entry fails here with the reason
+// named instead of surfacing as a bare refusal later. On success it prints a one-line summary of
+// what was packaged.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -21,6 +27,34 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Preflight: the entry is only worth copying once the page the browser opens and at least one
+// screenshot exist beside this file. Each problem is named on its own line; any problem at all
+// stops the run before a half-copied output directory can be mistaken for a finished entry.
+const problems: string[] = [];
+if (!existsSync(join(here, 'game', 'index.html'))) {
+  problems.push('game/index.html is missing — the page a browser opens must sit at the root of game/');
+}
+if (!existsSync(join(here, 'game', 'src', 'main.js'))) {
+  problems.push('game/src/main.js is missing — index.html loads it as the game entry module, so the page would open blank');
+}
+const shotsHere = join(here, 'screenshots');
+if (!existsSync(shotsHere)) {
+  problems.push('screenshots/ is missing — the dossier needs at least one PNG or JPEG, the first by name is the cover');
+} else {
+  const shots = readdirSync(shotsHere).filter((name) => !name.startsWith('.'));
+  if (shots.length === 0) problems.push('screenshots/ holds no image — add at least the cover screenshot');
+  for (const name of shots) {
+    if (lstatSync(join(shotsHere, name)).size === 0) {
+      problems.push(`screenshots/${name} is empty (0 bytes) — re-render it before packaging`);
+    }
+  }
+}
+if (problems.length > 0) {
+  console.error('main.ts: entry not packaged, fix these first:');
+  for (const problem of problems) console.error(`  ${problem}`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -42,6 +76,21 @@ try {
   writeFileSync(
     join(out, 'dossier.json'),
     buildDossier(out, caps),
+  );
+  // Packaged cleanly: say what went in, so a local run confirms the entry at a glance — how many
+  // game files were copied and each screenshot with its size, cover first.
+  const countFiles = (dir: string): number =>
+    readdirSync(dir, { withFileTypes: true }).reduce(
+      (sum, e) => sum + (e.isDirectory() ? countFiles(join(dir, e.name)) : 1),
+      0,
+    );
+  const shotSummary = readdirSync(join(out, 'screenshots'))
+    .filter((name) => !name.startsWith('.'))
+    .sort()
+    .map((name) => `${name} (${Math.round(lstatSync(join(out, 'screenshots', name)).size / 1024)} KiB)`)
+    .join(', ');
+  console.log(
+    `main.ts: Willowmere Garden packaged — ${countFiles(join(out, 'game'))} game files, screenshots: ${shotSummary}; dossier.json written to ${out}`,
   );
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
