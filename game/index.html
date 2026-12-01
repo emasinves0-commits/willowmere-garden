@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Willowmere Garden — a Cotswolds valley garden</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div id="title-block">
+      <h1>Willowmere Garden</h1>
+      <p id="subtitle">A valley garden in the Cotswolds — grow, water, harvest, and keep the village fed.</p>
+    </div>
+    <div id="calendar" aria-label="Season calendar"></div>
+    <div id="purse"></div>
+  </header>
+  <main id="stage">
+    <section id="garden-wrap">
+      <canvas id="garden" width="920" height="600"></canvas>
+      <div id="toolbar"></div>
+      <div id="hint"></div>
+    </section>
+    <aside id="side">
+      <section class="panel" id="seed-panel">
+        <h2>Seed tin</h2>
+        <div id="seeds"></div>
+      </section>
+      <section class="panel" id="basket-panel">
+        <h2>Harvest basket</h2>
+        <div id="basket"></div>
+      </section>
+      <section class="panel" id="order-panel">
+        <h2>Village orders</h2>
+        <div id="orders"></div>
+      </section>
+      <section class="panel" id="soil-panel">
+        <h2>Soil &amp; sky</h2>
+        <div id="soil-info"></div>
+      </section>
+      <button id="end-day" type="button">End the day &#8594;</button>
+      <div id="day-log"></div>
+    </aside>
+  </main>
+  <footer id="foot">
+    <span>Mouse: pick a tool, click a bed. Keys 1–4 tools, arrows/WASD move the gardener, Space use tool, E end day.</span>
+    <span id="score-line"></span>
+  </footer>
+  <div id="overlay"></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
