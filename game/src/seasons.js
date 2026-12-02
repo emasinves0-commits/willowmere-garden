@@ -1,9 +1,12 @@
-// seasons.js — the four-season year: 14 days a season, six weathers, a festival closing each season.
-// What the season rewards changes four times a year, so last season's plan is this season's trap.
+// seasons.js — the four-season year: 14 days a season, 56 days a year, six weathers,
+// and a festival contest closing each season with its own scoreboard. What the season
+// rewards changes four times a year, so last season's plan is this season's trap.
 
 export const SEASON_DAYS = 14;
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 export const YEAR_DAYS = SEASON_DAYS * SEASONS.length;
+
+export const YEAR_AT_A_GLANCE = "56-day year · 4 seasons × 14 days · 6 weathers · 4 festival contests with scoreboards";
 
 export const SIX_WEATHERS = ["sun", "rain", "cloud", "wind", "frost", "heatwave"];
 
@@ -52,4 +55,29 @@ export function weatherLabel(weather) {
 
 export function weatherIcon(weather) {
   return { sun: "☀", rain: "☂", cloud: "☁", wind: "≋", frost: "❄", heatwave: "♨" }[weather] || "☀";
+}
+
+/**
+ * The four-contest festival scoreboard: every season's fair, its delivery goal
+ * and prize, and where the gardener stands — won, in play with a live tally,
+ * or still to come. `results` maps season -> { delivered, won } for closed
+ * seasons; `live` is { season, delivered } for the season in play.
+ */
+export function festivalScoreboard(results, live) {
+  return SEASONS.map((season) => {
+    const fest = SEASON_FESTIVALS[season];
+    const closed = results[season];
+    if (closed) {
+      return { season, name: fest.name, goal: fest.goal, prize: fest.prize, delivered: closed.delivered, state: closed.won ? "won" : "lost" };
+    }
+    if (live && live.season === season) {
+      return { season, name: fest.name, goal: fest.goal, prize: fest.prize, delivered: live.delivered, state: "now" };
+    }
+    return { season, name: fest.name, goal: fest.goal, prize: fest.prize, delivered: 0, state: "next" };
+  });
+}
+
+/** How many of the four festival contests the gardener has won this year. */
+export function festivalsWon(results) {
+  return SEASONS.filter((s) => results[s] && results[s].won).length;
 }

@@ -1,12 +1,15 @@
-// world.js — the garden's rules: 24 big beds, a glasshouse row, soil that remembers, pollinators,
-// heirloom seed generations and the day cycle. Quests live in quests.js, tools in tools.js,
-// prices in market.js. Water and soil richness carry between days, so yesterday's choices
-// shape today's growth.
+// world.js — the garden's rules: 24 big beds, a glasshouse row, soil that remembers,
+// pollinators, heirloom seed generations and the day cycle. The quest chain lives in
+// quests.js, the tool shed in tools.js, the order book in orders.js, the event deck in
+// events.js and prices in market.js — this file asks each of them and keeps the beds.
+// Water and soil richness carry between days, so yesterday's choices shape today's growth.
 import { CROPS, CROP_BY_ID, stageOf, heirloomStars } from "./crops.js";
-import { SEASON_DAYS, SEASONS, SEASON_FESTIVALS, rollWeather, weatherMoistureShift } from "./seasons.js";
+import { SEASON_DAYS, SEASONS, SEASON_FESTIVALS, rollWeather, weatherMoistureShift, festivalScoreboard } from "./seasons.js";
 import { Market, moonMarketMultiplier } from "./market.js";
-import { QUEST_CHAIN, questAt, questAccepts } from "./quests.js";
-import { TOOL_UPGRADES, toolById, waterTargets } from "./tools.js";
+import { QuestChain } from "./quests.js";
+import { ToolShed } from "./tools.js";
+import { OrderBook } from "./orders.js";
+import { EventDeck } from "./events.js";
 
 export const COLS = 6;
 export const ROWS = 4;
@@ -16,9 +19,7 @@ export const MAX_RICHNESS = 5;
 export const GLASSHOUSE_ROW = 0; // the top row grows under glass: frost-proof, one step faster
 
 export const WORLD_AT_A_GLANCE =
-  "24 beds · glasshouse row (frost-proof, faster, thirstier) · soil memory · pollinator bees · heirloom seeds";
-
-export { QUEST_CHAIN, TOOL_UPGRADES };
+  "24 beds · glasshouse row (frost-proof, faster, thirstier) · soil memory · pollinator bees · heirloom seeds · aphids & crows";
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -44,21 +45,24 @@ export class World {
     this.harvestedTotal = 0;
     this.deliveredTotal = 0; // crops sold or delivered this season, toward the festival
     this.festivalWon = false;
+    this.festivalResults = {}; // season -> { delivered, won } for closed seasons
     this.seeds = { radish: 4, carrot: 3, onion: 2, wheat: 2, bean: 2, tomato: 2, lavender: 1, strawberry: 1 };
     this.generations = {}; // cropId -> heirloom generation of the seed in the tin (0 = shop seed)
     this.basket = {};
     for (const c of CROPS) { this.basket[c.id] = 0; this.generations[c.id] = 0; }
     this.beds = [];
     for (let i = 0; i < BED_COUNT; i++) {
-      this.beds.push({ crop: null, grown: 0, moisture: 2, richness: 3, generation: 0, sparkle: 0, pollinated: false, wateredToday: false });
+      this.beds.push({ crop: null, grown: 0, moisture: 2, richness: 3, generation: 0, sparkle: 0, pollinated: false, aphids: false, wateredToday: false });
     }
     this.market = new Market(this.rand);
+    this.quests = new QuestChain();
+    this.shed = new ToolShed();
+    this.orders = new OrderBook(this.rand);
+    this.orders.pinSeason(this.season);
+    this.events = new EventDeck(this.rand);
     this.weather = rollWeather(this.rand, this.season);
     this.forecast = [rollWeather(this.rand, this.season), rollWeather(this.rand, this.season), rollWeather(this.rand, this.season)];
-    this.questIndex = 0;
-    this.questProgress = 0;
     this.heirloomSaved = 0;
-    this.toolsOwned = {};
     this.log = ["Spring dawns over Willowmere. Twenty-four beds are raked and ready."];
     this.seasonOver = false;
     this.lastNight = [];
@@ -67,7 +71,15 @@ export class World {
 
   get season() { return SEASONS[this.seasonIndex % SEASONS.length]; }
   get festival() { return SEASON_FESTIVALS[this.season]; }
-  get quest() { return questAt(this.questIndex); }
+  get quest() { return this.quests.current(); }
+  get questIndex() { return this.quests.index; }
+  get questProgress() { return this.quests.progress; }
+  get toolsOwned() { return this.shed.owned; }
+
+  /** The four festival contests with their scoreboard state, for the title strip and finale. */
+  scoreboard() {
+    return festivalScoreboard(this.festivalResults, { season: this.season, delivered: this.deliveredTotal });
+  }
 
   bedAt(col, row) { return this.beds[row * COLS + col]; }
   isGlasshouse(row) { return row === GLASSHOUSE_ROW; }
@@ -91,13 +103,14 @@ export class World {
     bed.grown = 0;
     bed.generation = this.generations[cropId] || 0;
     bed.pollinated = false;
+    bed.aphids = false;
     bed.sparkle = 1;
     return `${CROP_BY_ID[cropId].name} sown. Water it, and it will sprout by morning.`;
   }
 
   /** Water with the can: +2 moisture on the bed (a cross of five with the Big Can). */
   water(col, row) {
-    const targets = waterTargets(this.toolsOwned, col, row, COLS, ROWS);
+    const targets = this.shed.waterTargets(col, row, COLS, ROWS);
     let soaked = true;
     for (const [c, r] of targets) {
       const bed = this.bedAt(c, r);
@@ -109,15 +122,19 @@ export class World {
     return this.bedAt(col, row).crop ? "Watered. The leaves perk up at once." : "Watered. Damp soil is ready for seeds.";
   }
 
-  /** Fork compost into a bed: +2 richness (neighbours gain +1 with the Compost Bin). */
+  /** Fork compost into a bed: +2 richness, clears aphids (neighbours gain +1 with the Compost Bin). */
   feed(col, row) {
     const bed = this.bedAt(col, row);
-    if (bed.richness >= MAX_RICHNESS) return "That soil is already rich and dark.";
+    const cleared = this.events.clearAphids(bed);
+    if (bed.richness >= MAX_RICHNESS && !cleared) return "That soil is already rich and dark.";
     bed.richness = Math.min(MAX_RICHNESS, bed.richness + 2);
-    if (this.toolsOwned.compostbin) {
-      for (const n of this.neighbours(col, row)) n.richness = Math.min(MAX_RICHNESS, n.richness + 1);
+    const bonus = this.shed.compostNeighbourBonus();
+    if (bonus) {
+      for (const n of this.neighbours(col, row)) n.richness = Math.min(MAX_RICHNESS, n.richness + bonus);
     }
-    return "Compost forked in. Rich soil grows crops a step faster.";
+    return cleared
+      ? "Compost forked in — the aphids are cleared and the leaves breathe again."
+      : "Compost forked in. Rich soil grows crops a step faster.";
   }
 
   /** Harvest a READY crop into the basket; fine soil earns heirloom stars for seed saving. */
@@ -129,11 +146,13 @@ export class World {
     const stars = heirloomStars(bed.moisture, bed.richness, bed.sparkle > 0 || bed.pollinated);
     const bonus = bed.pollinated ? 1 : 0;
     const gathered = crop.yieldN + bonus + (bed.generation >= 2 ? 1 : 0);
+    const wasPollinated = bed.pollinated;
     this.basket[crop.id] += gathered;
     this.harvestedTotal += gathered;
-    bed.crop = null; bed.grown = 0; bed.pollinated = false; bed.sparkle = 0;
+    bed.crop = null; bed.grown = 0; bed.pollinated = false; bed.aphids = false; bed.sparkle = 0;
     bed.richness = Math.max(0, bed.richness - crop.feed);
     this.advanceQuest("harvest", gathered);
+    if (wasPollinated) this.advanceQuest("pollinated", 1);
     const starText = stars ? ` ${"★".repeat(stars)} quality — save seed from the basket!` : "";
     return `Harvested ${gathered} × ${crop.name}.${starText}`;
   }
@@ -172,37 +191,43 @@ export class World {
     this.earned += total;
     this.deliveredTotal += qty;
     this.advanceQuest("earn", total);
+    this.advanceQuest("delivered", qty);
     return regular
       ? `Sold ${qty} × ${crop.name} to ${regular.name} for £${total}.`
       : `Sold ${qty} × ${crop.name} at market for £${total}.`;
   }
 
+  /** Fill a village order from the basket: premium pay, and the crops count toward the festival. */
+  deliverOrder(orderId) {
+    const result = this.orders.fill(orderId, this.basket);
+    if (!result.ok) return result.message;
+    this.coins += result.paid;
+    this.earned += result.paid;
+    this.deliveredTotal += result.delivered;
+    this.advanceQuest("earn", result.paid);
+    this.advanceQuest("delivered", result.delivered);
+    return result.message;
+  }
+
   buyTool(toolId) {
-    const tool = toolById(toolId);
-    if (!tool || this.toolsOwned[toolId]) return "That tool is already in the shed.";
-    if (this.coins < tool.cost) return `${tool.name} costs £${tool.cost} — the purse is short.`;
-    this.coins -= tool.cost;
-    this.toolsOwned[toolId] = true;
-    return `${tool.name} bought: ${tool.blurb}.`;
+    const result = this.shed.buy(toolId, this.coins);
+    if (result.ok) this.coins -= result.spent;
+    return result.message;
   }
 
   /** Advance the quest chain when the matching deed happens; pay the reward on completion. */
   advanceQuest(kind, amount) {
-    const q = this.quest;
-    if (!questAccepts(q, kind)) return;
-    this.questProgress += amount;
-    if (this.questProgress >= q.need) {
-      this.coins += q.reward;
-      this.log.unshift(`Quest complete: ${q.name} (+£${q.reward}).`);
-      this.questIndex += 1;
-      this.questProgress = 0;
+    const payout = this.quests.advance(kind, amount);
+    if (payout) {
+      this.coins += payout.reward;
+      this.log.unshift(`Quest complete: ${payout.quest.name} (+£${payout.reward}).`);
     }
   }
 
   /** Bees visit budding beds and mark them pollinated: +1 yield at harvest, sparkle tonight. */
   sendPollinators() {
     this.pollinatorVisits = [];
-    const chances = this.toolsOwned.beehive ? 4 : 2;
+    const chances = this.shed.pollinatorRounds();
     for (let i = 0; i < chances; i++) {
       const flowering = [];
       for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
@@ -216,12 +241,19 @@ export class World {
     }
   }
 
-  /** End the day: weather moves moisture, crops drink and grow, companions sparkle, bees work. */
+  /** End the day: weather moves moisture, events land, crops drink and grow, bees work. */
   endDay() {
     if (this.seasonOver) return;
     this.lastNight = [];
-    const shift = weatherMoistureShift(this.weather);
+    this.events.lastNight = "";
+    const shift = weatherMoistureShift(this.weather) + this.shed.rainBonus(this.weather);
+    if (this.weather === "heatwave") this.events.noteHeatwave();
+    // pests roll before growth: aphids slow tonight's step, crows empty seed beds
+    const pest = this.events.rollPests(this.season, this.shed.crowsDare());
+    if (pest === "aphids") this.events.settleAphids(this.beds, COLS, ROWS);
+    if (pest === "crows") this.events.raidCrows(this.beds, COLS, ROWS);
     this.sendPollinators();
+    let frostNipped = 0;
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
         const bed = this.bedAt(col, row);
@@ -230,7 +262,7 @@ export class World {
         if (!bed.crop) continue;
         const crop = CROP_BY_ID[bed.crop];
         if (this.weather === "frost" && !glass && bed.grown > 0 && bed.grown < crop.days) {
-          this.lastNight.push(`Frost nipped the ${crop.name}.`);
+          frostNipped += 1;
           continue;
         }
         // glasshouse beds grow faster but drink deeper: the glass traps the day's warmth
@@ -243,18 +275,24 @@ export class World {
         const hasCompanion = this.neighbours(col, row).some((n) => n.crop === crop.companion);
         bed.sparkle = hasCompanion && step ? 1 : 0;
         if (hasCompanion && step && this.rand() < 0.4) step += 1;
+        if (bed.aphids && step > 0) step -= 1; // aphid beds grow one step slower until cleared
         bed.grown = Math.min(crop.days, bed.grown + step);
         bed.wateredToday = false;
       }
     }
+    if (frostNipped) this.events.noteFrost(frostNipped);
     this.day += 1;
+    const missed = this.orders.expire(this.day);
+    if (missed.length) this.lastNight.push(`Orders missed: ${missed.join(", ")}.`);
+    if (this.events.lastNight) this.lastNight.unshift(this.events.lastNight);
     this.weather = this.forecast.shift() || rollWeather(this.rand, this.season);
     this.forecast.push(rollWeather(this.rand, this.season));
     this.market.rollPrices();
     if (this.day > SEASON_DAYS) {
       this.seasonOver = true;
-      if (this.deliveredTotal >= this.festival.goal && !this.festivalWon) {
-        this.festivalWon = true;
+      this.festivalWon = this.deliveredTotal >= this.festival.goal;
+      this.festivalResults[this.season] = { delivered: this.deliveredTotal, won: this.festivalWon };
+      if (this.festivalWon) {
         this.coins += this.festival.prize;
         this.earned += this.festival.prize;
       }
@@ -263,13 +301,14 @@ export class World {
     this.log = this.log.slice(0, 6);
   }
 
-  /** Begin the next season: beds and soil carry over, the festival slate wipes clean. */
+  /** Begin the next season: beds and soil carry over, a fresh order board is pinned. */
   nextSeason() {
     this.seasonIndex += 1;
     this.day = 1;
     this.deliveredTotal = 0;
     this.festivalWon = false;
     this.seasonOver = false;
+    this.orders.pinSeason(this.season);
     this.weather = rollWeather(this.rand, this.season);
     this.forecast = [rollWeather(this.rand, this.season), rollWeather(this.rand, this.season), rollWeather(this.rand, this.season)];
     this.log.unshift(`${this.season} begins. The ${this.festival.name} closes on day ${SEASON_DAYS}.`);

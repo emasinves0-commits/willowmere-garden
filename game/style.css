@@ -1,73 +1,99 @@
 /* Willowmere Garden — Cotswolds palette: honey stone, sage, cream, plum. Compact enough
-   that the whole game — beds, seed tin, basket, market, quests — fits one screen. */
+   that the whole game — beds, orders, seed tin, basket, market, quests — fits one screen. */
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #f3ead8; color: #2e2a20; font-family: Georgia, "Times New Roman", serif; }
-#app { max-width: 1280px; margin: 0 auto; padding: 8px 12px 10px; }
-#topbar { display: flex; gap: 12px; align-items: stretch; margin-bottom: 8px; }
-#title-block { flex: 1 1 auto; background: #fffaf0; border: 2px solid #c9a86a; border-radius: 12px; padding: 7px 14px; }
-#title-block h1 { margin: 0; font-size: 32px; letter-spacing: .5px; color: #4a5d23; }
-#subtitle { margin: 2px 0 0; font-size: 14px; color: #6b5f45; font-weight: bold; }
-#calendar { flex: 0 0 360px; background: #fffaf0; border: 2px solid #7d8f57; border-radius: 12px; padding: 7px 11px; }
-#calendar .cal-head { display: flex; justify-content: space-between; font-weight: bold; color: #4a5d23; font-size: 14.5px; }
-.season-strip { display: flex; gap: 4px; margin: 5px 0; }
-.season-chip { flex: 1; text-align: center; font-size: 11px; font-weight: bold; padding: 3px 0; border-radius: 6px; background: #efe6cf; color: #8a7a55; border: 1px solid #d8c9a3; }
+#app { max-width: 1280px; margin: 0 auto; padding: 4px 12px 6px; }
+#topbar { display: flex; gap: 10px; align-items: stretch; margin-bottom: 5px; }
+#title-block { flex: 1 1 auto; background: #fffaf0; border: 2px solid #c9a86a; border-radius: 12px; padding: 6px 12px; }
+#title-block h1 { margin: 0; font-size: 23px; letter-spacing: .5px; color: #4a5d23; }
+#stat-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.chip { font-size: 11px; font-weight: bold; color: #5c4a22; background: #f6ecd2; border: 1px solid #c9a86a; border-radius: 20px; padding: 1px 8px; white-space: nowrap; }
+#festival-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.fest-chip { font-size: 11px; font-weight: bold; border-radius: 6px; padding: 1px 7px; white-space: nowrap; border: 1px solid #d8c9a3; background: #efe6cf; color: #8a7a55; }
+.fest-chip.now { background: #fdeed3; color: #8a4b12; border-color: #e0a83c; }
+.fest-chip.won { background: #e8b93e; color: #4a3205; border-color: #a97c14; }
+.fest-chip.lost { background: #e5dcc4; color: #9a8a6a; text-decoration: line-through; }
+#calendar { flex: 0 0 360px; background: #fffaf0; border: 2px solid #7d8f57; border-radius: 12px; padding: 6px 10px; }
+#calendar .cal-head { display: flex; justify-content: space-between; font-weight: bold; color: #4a5d23; font-size: 13.5px; }
+.season-strip { display: flex; gap: 4px; margin: 4px 0; }
+.season-chip { flex: 1; text-align: center; font-size: 10.5px; font-weight: bold; padding: 2px 0; border-radius: 6px; background: #efe6cf; color: #8a7a55; border: 1px solid #d8c9a3; }
 .season-chip.now { background: #e0a83c; color: #fff; border-color: #b97e1e; }
 .season-chip.done { background: #b9cc8d; color: #3d4d1e; }
 #calendar .cal-days { display: flex; gap: 3px; flex-wrap: wrap; }
-#calendar .cal-day { width: 19px; height: 17px; font-size: 9.5px; text-align: center; line-height: 17px; border-radius: 4px; background: #efe6cf; color: #8a7a55; border: 1px solid #d8c9a3; }
+#calendar .cal-day { width: 19px; height: 16px; font-size: 9.5px; text-align: center; line-height: 16px; border-radius: 4px; background: #efe6cf; color: #8a7a55; border: 1px solid #d8c9a3; }
 #calendar .cal-day.done { background: #b9cc8d; color: #3d4d1e; }
 #calendar .cal-day.today { background: #e0a83c; color: #fff; font-weight: bold; border-color: #b97e1e; }
-#calendar .forecast { margin-top: 5px; font-size: 12.5px; color: #5c5138; }
-#calendar .fair-line { margin-top: 5px; font-size: 12.5px; font-weight: bold; color: #8a4b12; background: #fdeed3; border: 1px solid #e0a83c; border-radius: 7px; padding: 3px 7px; }
-#calendar .fair-bar { height: 8px; background: #e5dcc4; border-radius: 5px; margin-top: 4px; overflow: hidden; }
+#calendar .forecast { margin-top: 4px; font-size: 12px; color: #5c5138; }
+#calendar .event-line { margin-top: 3px; font-size: 11.5px; font-weight: bold; color: #8a2a1e; background: #fde8e0; border: 1px solid #d98a6a; border-radius: 6px; padding: 2px 6px; }
+#calendar .event-line.calm { color: #5c5138; background: #f6ecd2; border-color: #d8c9a3; font-weight: normal; }
+#calendar .fair-line { margin-top: 4px; font-size: 12px; font-weight: bold; color: #8a4b12; background: #fdeed3; border: 1px solid #e0a83c; border-radius: 7px; padding: 2px 7px; }
+#calendar .fair-bar { height: 7px; background: #e5dcc4; border-radius: 5px; margin-top: 3px; overflow: hidden; }
 #calendar .fair-bar > div { height: 100%; background: linear-gradient(90deg, #e0a83c, #b45f2d); }
-#purse { flex: 0 0 140px; background: #4a5d23; color: #fff8e6; border-radius: 12px; padding: 8px 10px; text-align: center; }
-#purse .coins { font-size: 30px; font-weight: bold; }
-#purse .label { font-size: 11px; opacity: .85; }
-#stage { display: flex; gap: 11px; align-items: flex-start; }
+#purse { flex: 0 0 132px; background: #4a5d23; color: #fff8e6; border-radius: 12px; padding: 7px 10px; text-align: center; }
+#purse .coins { font-size: 27px; font-weight: bold; }
+#purse .label { font-size: 10.5px; opacity: .85; }
+#stage { display: flex; gap: 10px; align-items: flex-start; }
 #garden-wrap { flex: 1 1 auto; min-width: 0; }
-#garden { width: 100%; height: auto; display: block; border: 3px solid #8a6d3b; border-radius: 14px; background: #a8c686; box-shadow: 0 4px 14px rgba(74,93,35,.25); }
-#toolbar { display: flex; gap: 7px; margin-top: 7px; }
-.tool { flex: 1 1 0; padding: 7px 4px; border: 2px solid #8a6d3b; border-radius: 10px; background: #fffaf0; font-family: inherit; font-size: 14px; cursor: pointer; color: #4a3d22; }
+#garden { width: 780px; max-width: 100%; height: auto; display: block; margin: 0 auto; border: 3px solid #8a6d3b; border-radius: 14px; background: #a8c686; box-shadow: 0 4px 14px rgba(74,93,35,.25); }
+#toolbar { display: flex; gap: 6px; margin: 6px auto 0; width: 780px; max-width: 100%; }
+.tool { flex: 1 1 0; padding: 4px 4px; border: 2px solid #8a6d3b; border-radius: 10px; background: #fffaf0; font-family: inherit; font-size: 13.5px; cursor: pointer; color: #4a3d22; }
 .tool.active { background: #e8b93e; border-color: #a97c14; font-weight: bold; }
-.tool small { display: block; font-size: 10.5px; color: #7a6a45; }
-#hint { margin-top: 6px; background: #fff3d6; border: 1px dashed #c9a86a; border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #5c4a22; min-height: 32px; }
-#side { flex: 0 0 330px; display: flex; flex-direction: column; gap: 8px; }
-.panel { background: #fffaf0; border: 2px solid #c9a86a; border-radius: 12px; padding: 7px 10px; }
-.panel h2 { margin: 0 0 5px; font-size: 16px; color: #4a5d23; border-bottom: 1px solid #e5dcc4; padding-bottom: 3px; }
-#seeds { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
-.seed-row, .basket-row, .regular-row, .tool-row { display: flex; align-items: center; gap: 5px; padding: 3px 4px; border-radius: 6px; font-size: 12.5px; }
+.tool small { display: block; font-size: 10px; color: #7a6a45; }
+#hint { margin: 4px auto 0; width: 780px; max-width: 100%; background: #fff3d6; border: 1px dashed #c9a86a; border-radius: 10px; padding: 5px 10px; font-size: 12.5px; color: #5c4a22; min-height: 24px; }
+#orders-panel { margin: 5px auto 0; width: 780px; max-width: 100%; background: #fffaf0; border: 2px solid #7d8f57; border-radius: 12px; padding: 4px 9px 6px; }
+#orders-head { margin: 0 0 4px; font-size: 13.5px; color: #4a5d23; }
+#orders { display: flex; gap: 6px; }
+.order-card { flex: 1 1 0; display: flex; flex-direction: column; gap: 2px; background: #fdf6e3; border: 1px solid #d8c9a3; border-radius: 8px; padding: 4px 7px; font-size: 11px; color: #5c4a22; }
+.order-card b { font-size: 11.5px; color: #6d4c1e; }
+.order-card.ready { border-color: #e0a83c; background: #fdeed3; }
+.order-card.filled { background: #e4efc8; border-color: #7d8f57; color: #3d4d1e; }
+.order-card.missed { background: #efe6cf; color: #9a8a6a; }
+.order-card button { font-family: inherit; font-size: 11px; font-weight: bold; padding: 2px 5px; border-radius: 6px; border: 1px solid #a97c14; background: #e8b93e; cursor: pointer; }
+.order-card button:disabled { background: #efe6cf; border-color: #d8c9a3; color: #9a8a6a; cursor: default; font-weight: normal; }
+.order-card .dot { display: inline-block; vertical-align: -1px; }
+#side { flex: 0 0 330px; display: flex; flex-direction: column; gap: 5px; }
+.panel { background: #fffaf0; border: 2px solid #c9a86a; border-radius: 12px; padding: 5px 9px; }
+.panel h2 { margin: 0 0 3px; font-size: 13.5px; color: #4a5d23; border-bottom: 1px solid #e5dcc4; padding-bottom: 2px; }
+#seeds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 5px; }
+.seed-row, .basket-row, .regular-row, .tool-row { display: flex; align-items: center; gap: 4px; padding: 1px 3px; border-radius: 6px; font-size: 11.5px; }
 .seed-row { cursor: pointer; border: 1px solid transparent; }
 .seed-row:hover { background: #f6ecd2; }
 .seed-row.selected { background: #f3dfae; border-color: #c9a86a; font-weight: bold; }
-.dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); flex: 0 0 auto; }
+.dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); flex: 0 0 auto; }
 .seed-row .seed-name { white-space: nowrap; }
 .seed-row .stars { color: #c9971c; font-size: 10px; }
-.seed-row .grow { margin-left: auto; font-size: 10.5px; color: #7a6a45; text-align: right; white-space: nowrap; }
-.seed-row button, .basket-row button, .tool-row button { font-family: inherit; font-size: 11px; padding: 2px 6px; border-radius: 6px; border: 1px solid #8a6d3b; background: #f6ecd2; cursor: pointer; white-space: nowrap; }
+.seed-row .grow { margin-left: auto; font-size: 10px; color: #7a6a45; text-align: right; white-space: nowrap; }
+.seed-row button, .basket-row button, .tool-row button { font-family: inherit; font-size: 10.5px; padding: 1px 5px; border-radius: 6px; border: 1px solid #8a6d3b; background: #f6ecd2; cursor: pointer; white-space: nowrap; }
 .seed-row button:disabled, .tool-row button:disabled { opacity: .45; cursor: default; }
 .basket-row .qty { margin-left: auto; font-weight: bold; }
-.empty-note { font-size: 12.5px; color: #8a7a55; font-style: italic; padding: 2px 0; }
-#regulars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
-.regular-row { background: #fdf6e3; border: 1px solid #e5dcc4; padding: 2px 5px; font-size: 11.5px; }
-.moon-note { grid-column: 1 / -1; font-size: 11.5px; color: #6d4c1e; font-style: italic; padding-top: 2px; }
+.empty-note { font-size: 12px; color: #8a7a55; font-style: italic; padding: 2px 0; }
+#regulars { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 5px; }
+.regular-row { background: #fdf6e3; border: 1px solid #e5dcc4; padding: 1px 4px; font-size: 11px; }
+.moon-note { grid-column: 1 / -1; font-size: 11px; color: #6d4c1e; font-style: italic; padding-top: 1px; }
 .regular-row .who { font-weight: bold; color: #6d4c1e; }
-.regular-row .trade { color: #8a7a55; font-size: 11.5px; }
 .regular-row .fav { margin-left: auto; color: #4a5d23; font-weight: bold; white-space: nowrap; }
-.quest-now { font-size: 12.5px; background: #fdf6e3; border: 1px solid #e5dcc4; border-radius: 7px; padding: 4px 7px; margin-bottom: 5px; }
-.quest-dones { font-size: 11.5px; color: #4a5d23; margin-bottom: 4px; }
-.quest-done { margin-right: 6px; }
-.tool-row small { color: #8a7a55; font-size: 10.5px; }
-.tool-row .owned { margin-left: auto; color: #4a5d23; font-weight: bold; font-size: 11px; }
+.quest-now { font-size: 12px; background: #fdf6e3; border: 1px solid #e5dcc4; border-radius: 7px; padding: 3px 6px; margin-bottom: 4px; }
+.quest-board { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; margin-bottom: 4px; }
+.quest-chip { font-size: 10.5px; border: 1px solid #e5dcc4; border-radius: 6px; padding: 1px 5px; background: #fdf6e3; color: #8a7a55; white-space: nowrap; overflow: hidden; }
+.quest-chip small { color: #a97c14; font-weight: bold; }
+.quest-chip.now { background: #fdeed3; border-color: #e0a83c; color: #5c4a22; font-weight: bold; }
+.quest-chip.done { background: #e4efc8; border-color: #7d8f57; color: #3d4d1e; }
+.tool-row small { color: #8a7a55; font-size: 10px; }
+.tool-row .owned { margin-left: auto; color: #4a5d23; font-weight: bold; font-size: 10.5px; }
 .tool-row button { margin-left: auto; }
-#end-day { padding: 10px; font-family: inherit; font-size: 15.5px; font-weight: bold; background: #4a5d23; color: #fff8e6; border: none; border-radius: 12px; cursor: pointer; }
+#end-day { padding: 7px; font-family: inherit; font-size: 15px; font-weight: bold; background: #4a5d23; color: #fff8e6; border: none; border-radius: 12px; cursor: pointer; }
 #end-day:hover { background: #5c732e; }
-#day-log { font-size: 12px; color: #5c5138; background: #fffaf0; border: 1px solid #e5dcc4; border-radius: 10px; padding: 6px 9px; line-height: 1.45; }
-#foot { margin-top: 7px; display: flex; justify-content: space-between; gap: 14px; font-size: 12px; color: #7a6a45; }
+#day-log { font-size: 11px; color: #5c5138; background: #fffaf0; border: 1px solid #e5dcc4; border-radius: 10px; padding: 5px 8px; line-height: 1.35; }
+#foot { margin-top: 3px; display: flex; justify-content: space-between; gap: 14px; font-size: 11px; line-height: 1.3; color: #7a6a45; }
 #score-line { font-weight: bold; color: #4a5d23; white-space: nowrap; }
+#demo-links { margin-top: 3px; display: flex; gap: 10px; font-size: 11.5px; color: #7a6a45; }
+#demo-links a { color: #4a5d23; font-weight: bold; }
 #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(46,42,32,.55); z-index: 5; }
 #overlay.show { display: flex; }
 .card { background: #fffaf0; border: 3px solid #c9a86a; border-radius: 16px; max-width: 560px; padding: 22px 26px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
-.card h2 { margin: 0 0 8px; color: #4a5d23; font-size: 26px; }
-.card p { font-size: 15px; line-height: 1.55; }
+.card h2 { margin: 0 0 8px; color: #4a5d23; font-size: 24px; }
+.card p { font-size: 14.5px; line-height: 1.5; }
+.card .board { text-align: left; margin: 10px 0; }
+.card .board-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; border: 1px solid #e5dcc4; border-radius: 7px; margin-bottom: 4px; font-size: 13.5px; background: #fdf6e3; }
+.card .board-row.won { background: #fdeed3; border-color: #e0a83c; }
 .card button { font-family: inherit; font-size: 15px; padding: 10px 18px; margin: 6px 4px 0; border-radius: 10px; border: 2px solid #8a6d3b; background: #e8b93e; cursor: pointer; font-weight: bold; }

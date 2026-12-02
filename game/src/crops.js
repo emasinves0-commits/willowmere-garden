@@ -2,7 +2,7 @@
 // Every crop pays off on a different schedule, so what you plant today is a bet on the calendar.
 // A well-tended harvest can be saved as heirloom seed: the next generation sells for more.
 
-export const TWELVE_CROPS_AT_A_GLANCE = "12 crops · 2–10 days · 4 seasons · heirloom seed generations";
+export const TWELVE_CROPS_AT_A_GLANCE = "12 crops · 72 growth stages (12 × 6) · 2–10 days · heirloom seed generations";
 
 export const CROPS = [
   { id: "radish",     name: "Radish",     days: 2,  seedCost: 1, sell: 4,  yieldN: 2, thirst: 1, feed: 0,  favoured: "Spring", companion: "carrot",    colour: "#d94f6a", leaf: "#357a2c", shape: "root" },

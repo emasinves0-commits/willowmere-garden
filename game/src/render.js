@@ -2,7 +2,7 @@
 // recognisable at every growth stage, soil that darkens as it drinks, bees at work, a glasshouse
 // row under glass, and a gardener built at full size with the watering can in hand and pouring.
 import { COLS, ROWS, MAX_MOISTURE, GLASSHOUSE_ROW } from "./world.js";
-import { CROP_BY_ID, stageOf } from "./crops.js";
+import { CROP_BY_ID, STAGES, stageOf } from "./crops.js";
 import { SEASON_SKY, SEASON_GROUND } from "./seasons.js";
 
 export const VIEW = { w: 880, h: 620, ox: 78, oy: 104, cell: 112, gap: 10 };
@@ -564,12 +564,32 @@ export function drawGarden(ctx, world, view) {
           roundRect(ctx, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 7);
           ctx.stroke();
         }
-        // stage pips: six dots, filled to the current stage
+        // stage pips: six dots, filled to the current stage, with the stage named
         for (let p = 0; p < 6; p++) {
           ctx.fillStyle = p <= stage ? "#ffd94d" : "rgba(255,255,255,.45)";
           ctx.beginPath();
           ctx.arc(r.x + r.w / 2 - 25 + p * 10, r.y + r.h - 9, 3.2, 0, Math.PI * 2);
           ctx.fill();
+        }
+        ctx.fillStyle = "rgba(46,42,32,.75)";
+        ctx.font = "bold 9.5px Georgia, serif";
+        ctx.textAlign = "left";
+        ctx.fillText(STAGES[stage], r.x + 6, r.y + r.h - 20);
+        // aphid pill: red warning down the left edge, clear of the READY pill
+        if (bed.aphids) {
+          ctx.fillStyle = "#b03030";
+          roundRect(ctx, r.x + 5, r.y + 26, 47, 15, 7);
+          ctx.fill();
+          ctx.fillStyle = "#fff";
+          ctx.font = "bold 9.5px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.fillText("APHIDS", r.x + 28, r.y + 37);
+          ctx.fillStyle = "rgba(40,60,20,.8)";
+          for (let a = 0; a < 7; a++) {
+            ctx.beginPath();
+            ctx.arc(r.x + 22 + ((a * 29 + col * 7) % (r.w - 44)), r.y + 30 + ((a * 17 + row * 11) % 40), 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         if (bed.generation > 0) {
           ctx.fillStyle = "#fff3d6";
@@ -644,6 +664,38 @@ export function drawGarden(ctx, world, view) {
     ctx.textAlign = "center";
     ctx.fillText("HIVE", 844, 170);
   }
+  // the scarecrow on guard at the garden's edge, once bought
+  if (world.toolsOwned && world.toolsOwned.scarecrow) {
+    ctx.save();
+    ctx.translate(848, 252);
+    ctx.strokeStyle = "#6b4a2c";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 34); ctx.lineTo(0, -22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-20, -8); ctx.lineTo(20, -8); ctx.stroke();
+    ctx.fillStyle = "#7a4a8a";
+    roundRect(ctx, -13, -20, 26, 30, 5); ctx.fill();
+    fruitBall(ctx, 0, -30, 10, "#f3e2b3", false);
+    ctx.fillStyle = "#2e2a20";
+    ctx.fillRect(-14, -42, 28, 5);
+    ctx.fillStyle = "#e8b93e";
+    ctx.font = "bold 8.5px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SCARECROW", 0, 50);
+    ctx.restore();
+  }
+  // crows wheeling over the beds on the morning after a raid
+  if (world.events && world.events.lastNight && world.events.lastNight.startsWith("Crows")) {
+    ctx.fillStyle = "rgba(30,30,36,.9)";
+    for (const [cx, cy, s] of [[300, 60, 1], [360, 44, 0.75], [540, 54, 0.9]]) {
+      ctx.save();
+      ctx.translate(cx + Math.sin(t * 0.9 + cx) * 8, cy + Math.cos(t * 1.3 + cx) * 3);
+      ctx.scale(s, s);
+      ctx.beginPath(); ctx.ellipse(0, 0, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-11, -4, 11, 3.4, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(11, -4, 11, 3.4, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
 
   // particles (harvest coins, water sparkle) supplied by the game loop
   for (const p of view.particles || []) {
@@ -679,23 +731,38 @@ export function drawGarden(ctx, world, view) {
     ctx.fillStyle = "rgba(46,42,32,.45)";
     ctx.fillRect(0, 0, VIEW.w, VIEW.h);
     ctx.fillStyle = "#fffaf0";
-    roundRect(ctx, VIEW.w / 2 - 250, 150, 500, 300, 16);
+    roundRect(ctx, VIEW.w / 2 - 270, 108, 540, 404, 16);
     ctx.fill();
     ctx.strokeStyle = "#c9a86a";
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.textAlign = "center";
     ctx.fillStyle = "#4a5d23";
-    ctx.font = "bold 30px Georgia, serif";
-    ctx.fillText(`${fest.name} — Season Ledger`, VIEW.w / 2, 205);
-    ctx.font = "19px Georgia, serif";
-    ctx.fillStyle = "#5c4a22";
-    ctx.fillText(world.festivalWon ? `★★★ CHAMPION — delivered ${world.deliveredTotal}/${fest.goal}, prize £${fest.prize} ★★★` : `Delivered ${world.deliveredTotal}/${fest.goal} — the prize slips away this season.`, VIEW.w / 2, 248);
-    ctx.font = "17px Georgia, serif";
-    ctx.fillText(`Harvested ${world.harvestedTotal} crops · Earned £${world.earned} · Purse £${world.coins}`, VIEW.w / 2, 292);
-    ctx.fillText(`Heirloom seeds saved: ${world.heirloomSaved} · Quests finished: ${world.questIndex}/3`, VIEW.w / 2, 326);
+    ctx.font = "bold 25px Georgia, serif";
+    ctx.fillText(fest.name, VIEW.w / 2, 152);
+    ctx.font = "bold 17px Georgia, serif";
     ctx.fillStyle = "#8a6d3b";
-    ctx.font = "italic 15px Georgia, serif";
-    ctx.fillText("The soil remembers. Next season, the garden grows on.", VIEW.w / 2, 378);
+    ctx.fillText("— Season Ledger —", VIEW.w / 2, 178);
+    ctx.font = "18px Georgia, serif";
+    ctx.fillStyle = "#5c4a22";
+    ctx.fillText(world.festivalWon ? `★★★ CHAMPION — delivered ${world.deliveredTotal}/${fest.goal}, prize £${fest.prize} ★★★` : `Delivered ${world.deliveredTotal}/${fest.goal} — the prize slips away this season.`, VIEW.w / 2, 214);
+    // the four-contest scoreboard, one row per season's fair
+    ctx.font = "bold 15px Georgia, serif";
+    ctx.fillStyle = "#4a5d23";
+    ctx.fillText("Festival contests — scoreboard", VIEW.w / 2, 248);
+    ctx.font = "14.5px Georgia, serif";
+    world.scoreboard().forEach((row, i) => {
+      const y = 274 + i * 24;
+      const mark = row.state === "won" ? "★★★ WON" : row.state === "lost" ? "lost" : row.state === "now" ? "in play" : "to come";
+      ctx.fillStyle = row.state === "won" ? "#8a5a12" : "#5c4a22";
+      ctx.fillText(`${row.season}: ${row.name} — ${row.delivered}/${row.goal} · £${row.prize} · ${mark}`, VIEW.w / 2, y);
+    });
+    ctx.font = "15.5px Georgia, serif";
+    ctx.fillStyle = "#5c4a22";
+    ctx.fillText(`Harvested ${world.harvestedTotal} crops · Earned £${world.earned} · Purse £${world.coins}`, VIEW.w / 2, 392);
+    ctx.fillText(`Heirloom seeds saved: ${world.heirloomSaved} · Quests finished: ${world.questIndex}/6 · Orders filled: ${world.orders.filledThisYear}/20`, VIEW.w / 2, 420);
+    ctx.fillStyle = "#8a6d3b";
+    ctx.font = "italic 14px Georgia, serif";
+    ctx.fillText("The soil remembers. Next season, the garden grows on.", VIEW.w / 2, 462);
   }
 }
