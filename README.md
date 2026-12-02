@@ -1,4 +1,4 @@
-# Willowmere Garden
+# Willowmere Garden — 40 beds, 7 crops, one Village Fair
 
 [![make.fun](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200)
 [![rank](https://make.fun/badge/best-gardening-game-20261201-2200/emasinves0-commits/willowmere-garden/rank.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200)

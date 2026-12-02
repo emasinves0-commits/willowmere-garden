@@ -8,13 +8,13 @@ export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 // thirst: moisture the crop drinks each night. feed: soil richness it uses up (negative = it feeds the soil).
 // companion: crop id that, planted next door, gives this crop a growth sparkle (see world.js).
 export const CROPS = [
-  { id: "radish",     name: "Radish",     days: 2, seedCost: 1, sell: 4,  yieldN: 2, thirst: 1, feed: 0,  favoured: "Spring", companion: "carrot",   colour: "#d94f6a", leaf: "#4e9b47" },
-  { id: "carrot",     name: "Carrot",     days: 3, seedCost: 2, sell: 6,  yieldN: 2, thirst: 1, feed: 1,  favoured: "Spring", companion: "radish",   colour: "#e07b2a", leaf: "#57a639" },
-  { id: "wheat",      name: "Wheat",      days: 4, seedCost: 2, sell: 7,  yieldN: 3, thirst: 1, feed: 1,  favoured: "Summer", companion: "lavender", colour: "#d9a441", leaf: "#b7a13e" },
-  { id: "tomato",     name: "Tomato",     days: 5, seedCost: 3, sell: 12, yieldN: 3, thirst: 2, feed: 2,  favoured: "Summer", companion: "lavender", colour: "#c93a2e", leaf: "#3e7d32" },
-  { id: "lavender",   name: "Lavender",   days: 6, seedCost: 3, sell: 14, yieldN: 2, thirst: 1, feed: -1, favoured: "Summer", companion: "tomato",   colour: "#8b6cc9", leaf: "#7d9b76" },
-  { id: "strawberry", name: "Strawberry", days: 7, seedCost: 4, sell: 18, yieldN: 4, thirst: 2, feed: 2,  favoured: "Spring", companion: "lavender", colour: "#e0445e", leaf: "#3f8f3a" },
-  { id: "pumpkin",    name: "Pumpkin",    days: 8, seedCost: 4, sell: 24, yieldN: 2, thirst: 2, feed: 3,  favoured: "Autumn", companion: "wheat",    colour: "#e08a1e", leaf: "#4c8a3f" },
+  { id: "radish",     name: "Radish",     days: 2, seedCost: 1, sell: 4,  yieldN: 2, thirst: 1, feed: 0,  favoured: "Spring", companion: "carrot",   colour: "#d94f6a", leaf: "#357a2c" },
+  { id: "carrot",     name: "Carrot",     days: 3, seedCost: 2, sell: 6,  yieldN: 2, thirst: 1, feed: 1,  favoured: "Spring", companion: "radish",   colour: "#e07b2a", leaf: "#3f9427" },
+  { id: "wheat",      name: "Wheat",      days: 4, seedCost: 2, sell: 7,  yieldN: 3, thirst: 1, feed: 1,  favoured: "Summer", companion: "lavender", colour: "#d9a441", leaf: "#9c8426" },
+  { id: "tomato",     name: "Tomato",     days: 5, seedCost: 3, sell: 12, yieldN: 3, thirst: 2, feed: 2,  favoured: "Summer", companion: "lavender", colour: "#c93a2e", leaf: "#2a6620" },
+  { id: "lavender",   name: "Lavender",   days: 6, seedCost: 3, sell: 14, yieldN: 2, thirst: 1, feed: -1, favoured: "Summer", companion: "tomato",   colour: "#8b6cc9", leaf: "#5f7f57" },
+  { id: "strawberry", name: "Strawberry", days: 7, seedCost: 4, sell: 18, yieldN: 4, thirst: 2, feed: 2,  favoured: "Spring", companion: "lavender", colour: "#e0445e", leaf: "#2c7527" },
+  { id: "pumpkin",    name: "Pumpkin",    days: 8, seedCost: 4, sell: 24, yieldN: 2, thirst: 2, feed: 3,  favoured: "Autumn", companion: "wheat",    colour: "#e08a1e", leaf: "#35702c" },
 ];
 
 export const CROP_BY_ID = Object.fromEntries(CROPS.map((c) => [c.id, c]));

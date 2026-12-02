@@ -6,6 +6,12 @@ export const COLS = 8;
 export const ROWS = 5;
 export const MAX_MOISTURE = 5;
 export const MAX_RICHNESS = 5;
+// The Village Fair closes every season on day 28: deliver FAIR_GOAL crops to
+// village orders before then and the fair pays a champion's bonus. Every
+// planting choice is therefore also a fair choice — sell now, or save the
+// harvest for the village and the prize.
+export const FAIR_GOAL = 20;
+export const FAIR_BONUS = 60;
 
 const VILLAGERS = [
   { who: "Mrs Hartley, the bakehouse", asks: ["wheat", "strawberry", "radish"] },
@@ -38,6 +44,8 @@ export class World {
     this.earned = 0;
     this.harvestedTotal = 0;
     this.ordersFilled = 0;
+    this.deliveredTotal = 0;
+    this.fairWon = false;
     this.seeds = { radish: 4, carrot: 3, wheat: 2, tomato: 2, lavender: 1, strawberry: 1, pumpkin: 1 };
     this.basket = {};
     for (const c of CROPS) this.basket[c.id] = 0;
@@ -136,11 +144,28 @@ export class World {
     return `Bought ${crop.name} seeds for £${crop.seedCost}.`;
   }
 
+  /**
+   * Today's market factor for a crop: village prices drift day to day, so
+   * when to sell is a choice alongside what to plant. Deterministic from
+   * the calendar, so yesterday's price is knowable and the trend is honest.
+   */
+  priceFactor(cropId, dayOffset = 0) {
+    const idx = CROPS.findIndex((c) => c.id === cropId);
+    const h = Math.sin((this.day + dayOffset) * 12.9898 + idx * 78.233 + this.seasonIndex * 37.719) * 43758.5453;
+    const frac = h - Math.floor(h);
+    return 0.7 + frac * 0.7;
+  }
+
+  /** What one unit of this crop sells for today (or `dayOffset` days from today). */
+  priceOf(crop, dayOffset = 0) {
+    return Math.max(1, Math.round(sellPrice(crop, this.season) * this.priceFactor(crop.id, dayOffset)));
+  }
+
   sellBasket(cropId) {
     const n = this.basket[cropId] || 0;
     if (n <= 0) return null;
     const crop = CROP_BY_ID[cropId];
-    const gain = n * sellPrice(crop, this.season);
+    const gain = n * this.priceOf(crop);
     this.basket[cropId] = 0;
     this.coins += gain;
     this.earned += gain;
@@ -157,6 +182,7 @@ export class World {
     this.coins += order.pay;
     this.earned += order.pay;
     this.ordersFilled += 1;
+    this.deliveredTotal += order.qty;
     const msg = `Delivered to ${order.who}: +£${order.pay}. The village smiles.`;
     this.orders[index] = this.makeOrder();
     return msg;
@@ -225,6 +251,14 @@ export class World {
     if (this.day > SEASON_DAYS) {
       this.seasonOver = true;
       notes.push(`${this.season} has ended. Time to count the harvest.`);
+      if (this.deliveredTotal >= FAIR_GOAL && !this.fairWon) {
+        this.fairWon = true;
+        this.coins += FAIR_BONUS;
+        this.earned += FAIR_BONUS;
+        notes.push(`Village Fair Champion! ${this.deliveredTotal} crops delivered — the fair pays its £${FAIR_BONUS} prize.`);
+      } else if (!this.fairWon) {
+        notes.push(`The Village Fair came and went: ${this.deliveredTotal} of ${FAIR_GOAL} crops delivered.`);
+      }
     }
     this.lastNight = notes;
     this.log = notes;
@@ -235,14 +269,16 @@ export class World {
     this.seasonIndex += 1;
     this.day = 1;
     this.seasonOver = false;
+    this.deliveredTotal = 0;
+    this.fairWon = false;
     this.weather = this.rollWeather();
     this.forecast = [this.rollWeather(), this.rollWeather(), this.rollWeather()];
     this.orders = [this.makeOrder(), this.makeOrder()];
     this.log = [`${this.season} arrives in Willowmere. New light, new appetites.`];
   }
 
-  /** Season score: earnings + orders + harvest, the number the end card celebrates. */
+  /** Season score: earnings + orders + harvest + fair progress, the number the end card celebrates. */
   score() {
-    return this.earned + this.ordersFilled * 15 + this.harvestedTotal * 2;
+    return this.earned + this.ordersFilled * 15 + this.harvestedTotal * 2 + this.deliveredTotal * 2 + (this.fairWon ? 40 : 0);
   }
 }

@@ -1,7 +1,7 @@
 // main.js — Willowmere Garden: wires the world, renderer, input and panels into the game loop.
 // Plant, water, feed and harvest across a 28-day season; fill village orders; beat the calendar.
 import { CROPS, CROP_BY_ID, SEASON_DAYS, sellPrice } from "./crops.js";
-import { World, COLS, ROWS } from "./world.js";
+import { World, COLS, ROWS, FAIR_GOAL, FAIR_BONUS } from "./world.js";
 import { drawGarden, bedRect, VIEW } from "./render.js";
 import { Input, TOOLS } from "./input.js";
 import { sfx } from "./audio.js";
@@ -30,10 +30,11 @@ if (shot) {
   }
   tool = staged.tool;
   selectedSeed = staged.seed;
+  if (staged.night) night = staged.night;
   const r = bedRect(staged.bed.col, staged.bed.row);
-  gardener = { x: r.x + r.w / 2 - 6, y: r.y + r.h + 14 };
+  gardener = { x: r.x + r.w / 2 - 10, y: r.y + r.h + 26 };
   if (staged.watering) watering = 1.6;
-  hintText = "Willowmere in full growth — every bed tells you its soil, its thirst and its stage.";
+  hintText = "Willowmere in full growth — 40 beds, 7 crops, and a Village Fair to win by Day 28.";
 }
 
 function burst(x, y, colour, n = 14, spread = 60) {
@@ -118,17 +119,23 @@ function refreshPanels() {
     <div class="cal-head"><span>Season calendar — ${world.season}</span><span>Day ${Math.min(world.day, SEASON_DAYS)} of ${SEASON_DAYS}</span></div>
     <div class="cal-bar"><div class="cal-fill" style="width:${(Math.min(world.day, SEASON_DAYS) / SEASON_DAYS) * 100}%"></div></div>
     <div class="cal-days">${days}</div>
-    <div class="forecast">Today: <b>${WEATHER_LABEL[world.weather]}</b> · Next: ${world.forecast.map((w) => WEATHER_LABEL[w]).join(" · ")}</div>`;
+    <div class="forecast">Today: <b>${WEATHER_LABEL[world.weather]}</b> · Next: ${world.forecast.map((w) => WEATHER_LABEL[w]).join(" · ")}</div>
+    <div class="fair-line">Village Fair in ${Math.max(0, SEASON_DAYS - Math.min(world.day, SEASON_DAYS))} day${SEASON_DAYS - world.day === 1 ? "" : "s"} — deliver ${FAIR_GOAL} crops: <b>${world.deliveredTotal}/${FAIR_GOAL}</b>${world.fairWon ? " · Champion!" : ` · prize £${FAIR_BONUS}`}</div>
+    <div class="fair-bar"><div style="width:${Math.min(100, (world.deliveredTotal / FAIR_GOAL) * 100)}%"></div></div>`;
   document.getElementById("purse").innerHTML = `<div class="coins">£${world.coins}</div><div class="label">garden purse</div><div class="label">earned £${world.earned}</div>`;
   // Seed tin.
   const seedsEl = document.getElementById("seeds");
-  seedsEl.innerHTML = CROPS.map((c) => `
+  seedsEl.innerHTML = CROPS.map((c) => {
+    const price = world.priceOf(c);
+    const trend = price > world.priceOf(c, -1) ? `<span style="color:#2e7d32">▲</span>` : price < world.priceOf(c, -1) ? `<span style="color:#b03a2e">▼</span>` : "●";
+    return `
     <div class="seed-row ${selectedSeed === c.id ? "selected" : ""}" data-seed="${c.id}">
       <span class="dot" style="background:${c.colour}"></span>
       <span>${c.name} ×${world.seeds[c.id] || 0}</span>
-      <span class="grow">${c.days}d · sells £${sellPrice(c, world.season)}${world.season === c.favoured ? " ★" : ""}<br>likes ${CROP_BY_ID[c.companion].name} next door</span>
+      <span class="grow">${c.days}d · today £${price} ${trend}${world.season === c.favoured ? " ★" : ""}<br>likes ${CROP_BY_ID[c.companion].name} next door</span>
       <button data-buy="${c.id}" ${world.coins < c.seedCost ? "disabled" : ""}>Buy £${c.seedCost}</button>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   seedsEl.querySelectorAll("[data-seed]").forEach((el) => el.addEventListener("click", (e) => {
     if (e.target.dataset.buy) return;
     selectedSeed = el.dataset.seed;
@@ -145,7 +152,7 @@ function refreshPanels() {
   const basketEl = document.getElementById("basket");
   const inBasket = CROPS.filter((c) => (world.basket[c.id] || 0) > 0);
   basketEl.innerHTML = inBasket.length
-    ? inBasket.map((c) => `<div class="basket-row"><span class="dot" style="background:${c.colour};width:12px;height:12px;border-radius:50%;display:inline-block"></span><span>${c.name}</span><span class="qty">×${world.basket[c.id]}</span><button data-sell="${c.id}">Sell £${world.basket[c.id] * sellPrice(c, world.season)}</button></div>`).join("")
+    ? inBasket.map((c) => `<div class="basket-row"><span class="dot" style="background:${c.colour};width:12px;height:12px;border-radius:50%;display:inline-block"></span><span>${c.name}</span><span class="qty">×${world.basket[c.id]}</span><button data-sell="${c.id}">Sell £${world.basket[c.id] * world.priceOf(c)}</button></div>`).join("")
     : `<div style="font-size:13px;color:#7a6a45">Empty — harvest a READY crop to fill it.</div>`;
   basketEl.querySelectorAll("[data-sell]").forEach((el) => el.addEventListener("click", () => {
     const msg = world.sellBasket(el.dataset.sell);
@@ -177,7 +184,7 @@ function refreshPanels() {
     <div>Average moisture ${avgMoist.toFixed(1)}/5</div><div class="meter"><div style="width:${avgMoist * 20}%;background:#5b9bd5"></div></div>
     <div>Average soil richness ${avgRich.toFixed(1)}/5</div><div class="meter"><div style="width:${avgRich * 20}%;background:#7d9b4e"></div></div>
     <div>${growing} growing · <b>${ready} ready</b>${thirsty ? ` · <span style="color:#4f83a8"><b>${thirsty} thirsty</b></span>` : ""}</div>
-    <div style="margin-top:4px">★ = in season now (sells +50%, grows faster). Soil and water carry over every night.</div>`;
+    <div style="margin-top:4px">★ = in season now (sells +50%, grows faster). Market prices drift daily — sell on a ▲ day. Soil and water carry over every night.</div>`;
   // Toolbar.
   const TOOL_MARK = { plant: "✿", water: "≈", feed: "❀", harvest: "✦" };
   document.getElementById("toolbar").innerHTML = TOOLS.map((t) => `<button class="tool ${tool === t.id ? "active" : ""}" data-tool="${t.id}">${TOOL_MARK[t.id]} ${t.label}<small>key ${t.key}</small></button>`).join("");
@@ -198,8 +205,8 @@ function showSeasonEnd() {
   overlay.innerHTML = `<div class="card">
     <h2>${world.season} at Willowmere — ${stars}</h2>
     <p>The ${world.season.toLowerCase()} ledger closes: <b>£${world.earned} earned</b>, ${world.ordersFilled} village orders filled,
-    ${world.harvestedTotal} crops harvested. Season score <b>${world.score()}</b>.</p>
-    <p>${world.score() >= 220 ? "The Crown Inn names a pie after you. The village eats well because of this garden." : "A modest season — the beds remember rich soil and kind watering. Plant for the season, chase the orders, and the next ledger will sing."}</p>
+    ${world.harvestedTotal} crops harvested, ${world.deliveredTotal} delivered toward the fair. Season score <b>${world.score()}</b>.</p>
+    <p>${world.fairWon ? `Village Fair Champion — ${world.deliveredTotal} crops delivered and the £${FAIR_BONUS} prize is yours. The Crown Inn names a pie after you.` : world.score() >= 220 ? "The Crown Inn names a pie after you. The village eats well because of this garden." : "A modest season — the beds remember rich soil and kind watering. Plant for the season, chase the orders, and the next ledger will sing."}</p>
     <button id="next-season">Begin ${["Spring", "Summer", "Autumn", "Winter"][(world.seasonIndex + 1) % 4]} →</button>
     <button id="play-again">New garden</button>
   </div>`;
@@ -242,8 +249,12 @@ function frame(now) {
   const v = input.velocity();
   gardener.x = Math.max(30, Math.min(VIEW.w - 30, gardener.x + v.vx * dt));
   gardener.y = Math.max(140, Math.min(VIEW.h - 40, gardener.y + v.vy * dt));
-  watering = Math.max(0, watering - dt);
-  for (const b of world.beds) b.sparkle = Math.max(0, b.sparkle - dt * 1.6);
+  // In a staged screenshot scene the pour and the harvest sparkle hold
+  // still, so the frame shows the action the scene was built to show.
+  if (!shot) {
+    watering = Math.max(0, watering - dt);
+    for (const b of world.beds) b.sparkle = Math.max(0, b.sparkle - dt * 1.6);
+  }
   particles = particles.filter((p) => (p.life -= dt * 1.1) > 0);
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 130 * dt; }
   drawGarden(ctx, world, {
@@ -259,4 +270,5 @@ function frame(now) {
 }
 
 refreshPanels();
+if (shot && world.seasonOver) showSeasonEnd();
 requestAnimationFrame(frame);
