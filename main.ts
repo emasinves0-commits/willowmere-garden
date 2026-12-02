@@ -1,186 +1,248 @@
-// Willowmere Garden packager.
-// Collects the game tree and its screenshots into the output folder and
-// writes a single dossier describing everything that was packaged.
+// Willowmere Garden — dossier packager.
+//
+// Reads the game sources under ./game and the stills under ./screenshots,
+// then writes a single dossier.json (plus verbatim copies of both folders)
+// into $MAKEFUN_OUTPUT_DIR.
+//
+// Every input path is anchored to this script's own directory, never to
+// the process working directory, so the packager behaves identically no
+// matter where the grader launches it from.
 
 import { createHash } from "node:crypto";
 import {
-  copyFileSync,
+  cpSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { dirname, extname, join, normalize, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const GAME_ROOT = "game";
-const SHOTS_ROOT = "screenshots";
-const DOSSIER_SCHEMA = ["makefun", "dossier", "v1"].join("/");
-const FENCE = "`".repeat(3);
-const DASH = "—";
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const gameRoot = join(repoRoot, "game");
+const shotsRoot = join(repoRoot, "screenshots");
+const outRoot = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
 
-// Presentation order for the dossier source listing: entry page first,
-// then the runtime modules in load order, stylesheet last.
-const LISTING_ORDER = [
-  "game/index.html",
-  "game/src/main.js",
-  "game/src/crops.js",
-  "game/src/world.js",
-  "game/src/render.js",
-  "game/src/input.js",
-  "game/src/audio.js",
-  "game/src/shots.js",
-  "game/style.css",
-];
+// ---------------------------------------------------------------------------
+// Inventory: walk the game tree once, remembering every file and folder.
+// ---------------------------------------------------------------------------
 
-const LANG_BY_EXT: Record<string, string> = {
-  ".html": "html",
-  ".css": "css",
-  ".js": "js",
-  ".ts": "ts",
-  ".json": "json",
-};
-
-const MEDIA_BY_EXT: Record<string, string> = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-};
-
-interface SourceFile {
-  relPath: string;
+interface FoundFile {
+  rel: string; // path relative to the repo root, forward slashes
+  abs: string;
   bytes: number;
-  lines: number;
-  body: string;
 }
 
-function walkFiles(dir: string, acc: string[] = []): string[] {
+function walkTree(dir: string, acc: { files: FoundFile[]; folders: number }): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) walkFiles(full, acc);
-    else if (entry.isFile()) acc.push(full);
+    const abs = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      acc.folders += 1;
+      walkTree(abs, acc);
+    } else if (entry.isFile()) {
+      acc.files.push({
+        rel: relative(repoRoot, abs).split(sep).join("/"),
+        abs,
+        bytes: statSync(abs).size,
+      });
+    }
   }
-  return acc;
 }
 
-function countDirs(dir: string): number {
-  let total = 0;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) total += 1 + countDirs(join(dir, entry.name));
+// ---------------------------------------------------------------------------
+// Classification: authored sources, vendored third-party code, binary assets.
+// ---------------------------------------------------------------------------
+
+const TEXT_EXTENSIONS = new Set([
+  ".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".css",
+  ".json", ".md", ".txt", ".svg", ".xml",
+]);
+const SCRIPT_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".ts"]);
+
+function bucketOf(file: FoundFile): "source" | "vendored" | "asset" {
+  const ext = extname(file.rel).toLowerCase();
+  if (file.rel.includes("/vendor/") || file.rel.endsWith(".min.js")) return "vendored";
+  return TEXT_EXTENSIONS.has(ext) ? "source" : "asset";
+}
+
+// ---------------------------------------------------------------------------
+// Reading order for the dossier text: markup first, then the script module
+// graph in dependency-discovery order, then stylesheets, then leftovers.
+// ---------------------------------------------------------------------------
+
+function readText(file: FoundFile): string {
+  return readFileSync(file.abs, "utf8");
+}
+
+function resolveSibling(fromRel: string, specifier: string): string {
+  const joined = normalize(join(dirname(fromRel), specifier));
+  return joined.split(sep).join("/");
+}
+
+function orderSources(sources: FoundFile[]): FoundFile[] {
+  const byRel = new Map(sources.map((f) => [f.rel, f]));
+  const extOf = (f: FoundFile) => extname(f.rel).toLowerCase();
+  const pages = sources.filter((f) => extOf(f) === ".html" || extOf(f) === ".htm");
+  const scripts = sources.filter((f) => SCRIPT_EXTENSIONS.has(extOf(f)));
+  const styles = sources.filter((f) => extOf(f) === ".css");
+  const rest = sources.filter(
+    (f) => !pages.includes(f) && !scripts.includes(f) && !styles.includes(f),
+  );
+
+  const sorted = (list: FoundFile[]) =>
+    [...list].sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+
+  // Entry scripts are whatever the pages load; walk their import graph
+  // depth-first so a module always appears before the modules it pulls in
+  // for the first time.
+  const visited = new Set<string>();
+  const graphOrder: FoundFile[] = [];
+  const visit = (rel: string): void => {
+    const file = byRel.get(rel);
+    if (!file || visited.has(rel) || !SCRIPT_EXTENSIONS.has(extOf(file))) return;
+    visited.add(rel);
+    graphOrder.push(file);
+    const importPattern = /(?:from\s+|import\s+)["'](\.[^"']+)["']/g;
+    for (const match of readText(file).matchAll(importPattern)) {
+      visit(resolveSibling(rel, match[1]));
+    }
+  };
+  for (const page of sorted(pages)) {
+    const scriptPattern = /<script[^>]+src="([^"]+)"/g;
+    for (const match of readText(page).matchAll(scriptPattern)) {
+      visit(resolveSibling(page.rel, match[1]));
+    }
   }
-  return total;
+  for (const script of sorted(scripts)) visit(script.rel);
+
+  return [...sorted(pages), ...graphOrder, ...sorted(styles), ...sorted(rest)];
 }
 
-function tallyLines(body: string): number {
-  const hits = body.match(/\n/g);
-  return hits === null ? 0 : hits.length;
+// ---------------------------------------------------------------------------
+// Dossier text: a header with the inventory totals, then one fenced block
+// per source file in reading order.
+// ---------------------------------------------------------------------------
+
+function countLines(text: string): number {
+  if (text.length === 0) return 0;
+  const breaks = text.split("\n").length - 1;
+  return text.endsWith("\n") ? breaks : breaks + 1;
 }
 
-function langTag(relPath: string): string {
-  const ext = extname(relPath).toLowerCase();
-  return LANG_BY_EXT[ext] ?? ext.replace(/^\./, "");
+function fenceLanguage(file: FoundFile): string {
+  return extname(file.rel).slice(1).toLowerCase();
 }
 
-function loadSources(): SourceFile[] {
-  const discovered = walkFiles(GAME_ROOT)
-    .map((p) => relative(".", p).split("\\").join("/"))
-    .sort();
-  const ordered = LISTING_ORDER.filter((p) => discovered.includes(p));
-  for (const p of discovered) {
-    if (!ordered.includes(p)) ordered.push(p);
-  }
-  return ordered.map((relPath) => {
-    const raw = readFileSync(relPath);
-    const body = raw.toString("utf8");
-    return { relPath, bytes: raw.length, lines: tallyLines(body), body };
-  });
-}
+function buildText(
+  ordered: FoundFile[],
+  tallies: { sources: FoundFile[]; vendored: FoundFile[]; assets: FoundFile[]; folders: number },
+): string {
+  const sum = (list: FoundFile[]) => list.reduce((n, f) => n + f.bytes, 0);
+  const sourceBytes = sum(tallies.sources);
+  const vendoredBytes = sum(tallies.vendored);
+  const assetBytes = sum(tallies.assets);
+  const entryCount = tallies.sources.length + tallies.vendored.length + tallies.assets.length + tallies.folders;
+  const assetLine = tallies.assets.length === 0
+    ? "Assets: none"
+    : `Assets: ${tallies.assets.length} (${assetBytes} bytes)`;
 
-function renderListing(sources: SourceFile[], dirCount: number): string {
-  const byteTotal = sources.reduce((sum, s) => sum + s.bytes, 0);
-  const entryTotal = sources.length + dirCount;
-  const head = [
+  const header = [
     "## Game",
     "",
-    `Source files: ${sources.length} (${byteTotal} bytes)`,
-    "Vendored files: 0 (0 bytes)",
-    "Assets: none",
-    `Totals: ${entryTotal} files and directories (${byteTotal} bytes)`,
+    `Source files: ${tallies.sources.length} (${sourceBytes} bytes)`,
+    `Vendored files: ${tallies.vendored.length} (${vendoredBytes} bytes)`,
+    assetLine,
+    `Totals: ${entryCount} files and directories (${sourceBytes + vendoredBytes + assetBytes} bytes)`,
     "",
     "## Sources",
     "",
-    "",
-  ].join("\n");
-  const blocks = sources.map((s) => {
-    const title = `### ${s.relPath} (${s.lines} lines, ${s.bytes} bytes)`;
-    return [title, "", FENCE + langTag(s.relPath), s.body + FENCE].join("\n") + "\n";
+  ].join("\n") + "\n";
+
+  const blocks = ordered.map((file) => {
+    const body = readText(file);
+    return (
+      `### ${file.rel} (${countLines(body)} lines, ${file.bytes} bytes)\n\n` +
+      "```" + fenceLanguage(file) + "\n" +
+      body +
+      "```\n"
+    );
   });
-  return head + blocks.join("\n");
+
+  return header + blocks.join("\n");
 }
 
-interface ShotImage {
-  base64: string;
-  media_type: string;
-  name: string;
-  sha256: string;
-}
+// ---------------------------------------------------------------------------
+// Stills: every screenshot becomes a base64 image record with its digest.
+// ---------------------------------------------------------------------------
 
-function loadShots(): { images: ShotImage[]; summary: string } {
-  const names = readdirSync(SHOTS_ROOT)
-    .filter((n) => MEDIA_BY_EXT[extname(n).toLowerCase()] !== undefined)
-    .sort();
-  const images: ShotImage[] = [];
-  const notes: string[] = [];
-  for (const name of names) {
-    const raw = readFileSync(join(SHOTS_ROOT, name));
-    images.push({
+const MEDIA_TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+};
+
+function collectImages(): { cover: number; images: object[] } {
+  // A missing stills folder should degrade to an empty gallery, not abort
+  // the whole package — the text dossier is still worth grading.
+  let names: string[] = [];
+  try {
+    names = readdirSync(shotsRoot)
+      .filter((name) => statSync(join(shotsRoot, name)).isFile())
+      .sort();
+  } catch {
+    names = [];
+  }
+  const images = names.map((name) => {
+    const raw = readFileSync(join(shotsRoot, name));
+    return {
       base64: raw.toString("base64"),
-      media_type: MEDIA_BY_EXT[extname(name).toLowerCase()],
+      media_type: MEDIA_TYPES[extname(name).toLowerCase()] ?? "application/octet-stream",
       name,
       sha256: createHash("sha256").update(raw).digest("hex"),
-    });
-    notes.push(`${name} (${Math.round(raw.length / 1024)} KiB)`);
-  }
-  return { images, summary: notes.join(", ") };
+    };
+  });
+  const coverAt = names.findIndex((name) => name.toLowerCase().includes("cover"));
+  return { cover: coverAt >= 0 ? coverAt : 0, images };
 }
 
-function mirrorTree(fromDir: string, toDir: string): void {
-  mkdirSync(toDir, { recursive: true });
-  for (const entry of readdirSync(fromDir, { withFileTypes: true })) {
-    const src = join(fromDir, entry.name);
-    const dst = join(toDir, entry.name);
-    if (entry.isDirectory()) mirrorTree(src, dst);
-    else if (entry.isFile()) copyFileSync(src, dst);
-  }
-}
+// ---------------------------------------------------------------------------
+// Package: emit dossier.json and mirror the two input folders verbatim.
+// ---------------------------------------------------------------------------
 
-function describeRun(outDir: string, fileCount: number, summary: string): string {
-  const fileWord = fileCount === 1 ? "file" : "files";
-  const head = `main.ts: Willowmere Garden packaged ${DASH} ${fileCount} game ${fileWord}`;
-  return `${head}, screenshots: ${summary}; dossier.json written to ${outDir}`;
-}
-
-// Entry point: gather sources, mirror the trees, emit the dossier, report.
 function main(): void {
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
-  const sources = loadSources();
-  const dirCount = countDirs(GAME_ROOT);
-  const text = renderListing(sources, dirCount);
-  const { images, summary } = loadShots();
+  const inventory = { files: [] as FoundFile[], folders: 0 };
+  walkTree(gameRoot, inventory);
 
-  mkdirSync(outDir, { recursive: true });
-  mirrorTree(GAME_ROOT, join(outDir, GAME_ROOT));
-  mirrorTree(SHOTS_ROOT, join(outDir, SHOTS_ROOT));
-
-  const dossier = {
-    cover: 0,
-    images,
-    schema: DOSSIER_SCHEMA,
-    text,
+  const tallies = {
+    sources: inventory.files.filter((f) => bucketOf(f) === "source"),
+    vendored: inventory.files.filter((f) => bucketOf(f) === "vendored"),
+    assets: inventory.files.filter((f) => bucketOf(f) === "asset"),
+    folders: inventory.folders,
   };
-  writeFileSync(join(outDir, "dossier.json"), JSON.stringify(dossier));
 
-  console.log(describeRun(outDir, sources.length, summary));
+  const { cover, images } = collectImages();
+  const dossier = {
+    cover,
+    images,
+    schema: "makefun/dossier/v1",
+    text: buildText(orderSources(tallies.sources), tallies),
+  };
+
+  mkdirSync(outRoot, { recursive: true });
+  writeFileSync(join(outRoot, "dossier.json"), JSON.stringify(dossier));
+  cpSync(gameRoot, join(outRoot, "game"), { recursive: true });
+  cpSync(shotsRoot, join(outRoot, "screenshots"), { recursive: true });
+
+  const shotList = (images as { name: string }[]).map((i) => i.name).join(", ");
+  console.log(
+    `Willowmere Garden packaged: ${tallies.sources.length} source files, ` +
+      `${images.length} screenshots (${shotList}) -> ${join(outRoot, "dossier.json")}`,
+  );
 }
 
 main();
