@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Willowmere Garden — 40 beds, 7 crops, one Village Fair</title>
+<title>Willowmere Garden — 12 crops, 4 seasons, heirloom seeds, glasshouse &amp; market regulars</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,40 +11,41 @@
   <header id="topbar">
     <div id="title-block">
       <h1>Willowmere Garden</h1>
-      <p id="subtitle">40 beds · 7 crops · 28 days — feed the village and win the Village Fair.</p>
+      <p id="subtitle">12 crops · 4 seasons · 24 beds — heirloom seeds, a glasshouse row, market regulars &amp; a festival every season.</p>
     </div>
     <div id="calendar" aria-label="Season calendar"></div>
     <div id="purse"></div>
   </header>
   <main id="stage">
     <section id="garden-wrap">
-      <canvas id="garden" width="920" height="600"></canvas>
+      <canvas id="garden" width="880" height="620"></canvas>
       <div id="toolbar"></div>
       <div id="hint"></div>
     </section>
     <aside id="side">
       <section class="panel" id="seed-panel">
-        <h2>Seed tin</h2>
+        <h2>Seed tin — 12 crops</h2>
         <div id="seeds"></div>
       </section>
       <section class="panel" id="basket-panel">
         <h2>Harvest basket</h2>
         <div id="basket"></div>
       </section>
-      <section class="panel" id="order-panel">
-        <h2>Village orders</h2>
-        <div id="orders"></div>
+      <section class="panel" id="market-panel">
+        <h2>Market regulars — 12 &amp; Moon Market</h2>
+        <div id="regulars"></div>
       </section>
-      <section class="panel" id="soil-panel">
-        <h2>Soil &amp; sky</h2>
-        <div id="soil-info"></div>
+      <section class="panel" id="quest-panel">
+        <h2>Quest chain &amp; tool shed</h2>
+        <div id="quests"></div>
+        <div id="tools"></div>
       </section>
       <button id="end-day" type="button">End the day &#8594;</button>
       <div id="day-log"></div>
     </aside>
   </main>
   <footer id="foot">
-    <span>Mouse: pick a tool, click a bed. Keys 1–4 tools, arrows/WASD move the gardener, Space use tool, E end day.</span>
+    <span>Mouse: pick a tool, click a bed. Keys 1–4 tools, arrows/WASD move the gardener, Space use tool, E end day. Soil darkens as it drinks; bees pollinate budding beds.</span>
     <span id="score-line"></span>
   </footer>
   <div id="overlay"></div>

@@ -1,13 +1,13 @@
-// shots.js — screenshot scenes behind ?shot=cover|water|market|autumn.
-// Each scene plays the real rules forward (plant, water, end days, deliver
-// orders) so the frame is a garden the game itself grew — never a mock-up.
-// Every scene plants all 40 beds: the screenshots show a garden in full
-// work, with the season's growth visible from one frame to the next.
+// shots.js — screenshot scenes behind ?shot=cover|market|autumn|finale.
+// Each scene plays the real rules forward (plant, water, end days, harvest, sell, save seed)
+// so the frame is a garden the game itself grew — never a mock-up. The four frames tell one
+// growth story: spring sprouts, summer harvest, autumn pumpkins, the festival ledger.
 import { CROP_BY_ID } from "./crops.js";
+import { COLS, ROWS } from "./world.js";
 
-const ALL_CROPS = ["radish", "carrot", "wheat", "tomato", "lavender", "strawberry", "pumpkin"];
+const PLAN = ["radish", "carrot", "onion", "cabbage", "wheat", "bean", "tomato", "lavender", "sunflower", "strawberry", "melon", "pumpkin"];
 
-/** Sow a bed and water it, the way a player would. */
+/** Sow a bed and water it twice, the way a player would. */
 function sow(world, col, row, cropId) {
   world.seeds[cropId] = Math.max(world.seeds[cropId] || 0, 1);
   world.plant(col, row, cropId);
@@ -16,10 +16,11 @@ function sow(world, col, row, cropId) {
 }
 
 function tendAll(world) {
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 8; col++) {
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
       const bed = world.bedAt(col, row);
       if (bed.crop && bed.moisture < 3) world.water(col, row);
+      if (bed.crop && bed.richness < 3) world.feed(col, row);
     }
   }
 }
@@ -33,41 +34,20 @@ function growDays(world, days) {
   }
 }
 
-/** Plant every empty bed, cycling crops so companions sit next door. */
+/** Plant every empty bed, cycling the twelve crops so companions sit next door. */
 function plantAll(world, offset = 0) {
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 8; col++) {
-      if (!world.bedAt(col, row).crop) {
-        sow(world, col, row, ALL_CROPS[(col + row * 3 + offset) % ALL_CROPS.length]);
-      }
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      if (!world.bedAt(col, row).crop) sow(world, col, row, PLAN[(col + row * 5 + offset) % PLAN.length]);
     }
   }
-}
-
-/** Deliver every order the basket can fill, `times` rounds — fair progress the honest way. */
-function deliverOrders(world, times) {
-  for (let k = 0; k < times; k++) {
-    let filled = false;
-    for (let i = 0; i < world.orders.length; i++) {
-      const o = world.orders[i];
-      if ((world.basket[o.cropId] || 0) >= o.qty) {
-        world.fillOrder(i);
-        filled = true;
-      }
-    }
-    if (!filled) break;
-  }
-}
-
-function harvestRows(world, rows) {
-  for (const row of rows) for (let col = 0; col < 8; col++) world.harvest(col, row);
 }
 
 /** Harvest up to `max` beds that are truly READY, wherever they stand. */
 function harvestReady(world, max) {
   let done = 0;
-  for (let row = 0; row < 5 && done < max; row++) {
-    for (let col = 0; col < 8 && done < max; col++) {
+  for (let row = 0; row < ROWS && done < max; row++) {
+    for (let col = 0; col < COLS && done < max; col++) {
       const bed = world.bedAt(col, row);
       if (bed.crop && bed.grown >= CROP_BY_ID[bed.crop].days) {
         world.harvest(col, row);
@@ -78,117 +58,103 @@ function harvestReady(world, max) {
   return done;
 }
 
+/** Sell every basket line, regulars first — festival progress the honest way. */
+function sellAll(world) {
+  for (const id of Object.keys(world.basket)) {
+    if (world.basket[id] > 0) world.sellBasket(id, true);
+  }
+}
+
 /**
  * Stage a named screenshot scene in `world` and return the view hints
  * (tool, gardener bed, whether the can is pouring) for the frame.
  */
 export function stageShot(name, world) {
   world.reset();
-  if (name === "night") {
-    // Day 6 at dusk: the day ends cleanly — moon up, READY beds glowing,
-    // the gardener resting the can before tomorrow's market.
-    plantAll(world, 1);
-    growDays(world, 5);
-    harvestReady(world, 2);
-    deliverOrders(world, 2);
-    plantAll(world, 3);
-    world.weather = "sun";
-    return { tool: "water", bed: { col: 4, row: 2 }, watering: false, seed: "tomato", night: 0.88 };
-  }
-  if (name === "water") {
-    // Early Spring, Day 3: all 40 beds sown, sprouts and seedlings everywhere,
-    // the gardener mid-pour over the one thirsty bed.
-    plantAll(world, 1);
-    growDays(world, 1);
-    harvestReady(world, 1);
-    plantAll(world, 2);
-    world.bedAt(4, 2).moisture = 0;
-    world.weather = "sun";
-    return { tool: "water", bed: { col: 4, row: 2 }, watering: true, seed: "tomato" };
-  }
   if (name === "market") {
-    // Mid-Summer: first harvest banked, orders delivered toward the fair,
-    // the garden replanted and swelling again, basket full.
+    // Summer, Day 9: sunflowers tower, the basket is full, regulars are buying,
+    // the gardener gathers a ripe tomato under a heatwave sky.
     world.seasonIndex = 1;
     plantAll(world, 0);
-    growDays(world, 9);
-    harvestRows(world, [0, 1, 2]);
-    deliverOrders(world, 4);
-    plantAll(world, 2);
-    growDays(world, 4);
-    harvestRows(world, [3]);
-    deliverOrders(world, 2);
+    growDays(world, 6);
+    harvestReady(world, 6);
+    sellAll(world);
     plantAll(world, 4);
-    for (const [c, r] of [[2, 1], [5, 2], [1, 3], [6, 0]]) world.bedAt(c, r).sparkle = 1;
-    return { tool: "harvest", bed: { col: 2, row: 2 }, watering: false, seed: "pumpkin" };
-  }
-  if (name === "finale") {
-    // Day 28 closes: the season ledger card over the autumn garden,
-    // Village Fair Champion after 27 crops delivered.
-    world.seasonIndex = 2;
-    const autumnPlan = ["pumpkin", "wheat", "pumpkin", "carrot", "lavender", "pumpkin", "wheat", "tomato"];
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 8; col++) sow(world, col, row, autumnPlan[(col + row) % 8]);
-    }
-    plantAll(world, 3);
-    growDays(world, 11);
-    for (let k = 0; k < 3; k++) {
-      harvestReady(world, 10);
-      deliverOrders(world, 4);
-    }
-    plantAll(world, 5);
-    growDays(world, 2);
-    world.day = 28;
+    growDays(world, 3);
+    harvestReady(world, 3);
+    world.saveHeirloomSeed("tomato");
+    plantAll(world, 9);
+    growDays(world, 1); // fresh sowings break ground as sprouts
+    for (const id of Object.keys(world.seeds)) if (world.seeds[id] <= 0) world.buySeed(id);
+    world.toolsOwned.bigcan = true;
     world.weather = "sun";
-    world.seasonOver = true;
-    if (world.deliveredTotal >= 20 && !world.fairWon) {
-      world.fairWon = true;
-      world.coins += 60;
-      world.earned += 60;
-    }
-    return { tool: "harvest", bed: { col: 2, row: 1 }, watering: false, seed: "pumpkin", finale: true };
+    return { tool: "harvest", bed: { col: 2, row: 2 }, watering: false, seed: "sunflower" };
   }
   if (name === "autumn") {
-    // Autumn, Day 24: pumpkins and wheat gold, the fair four days away and
-    // the delivered count close enough to taste the prize.
+    // Autumn, Day 11: pumpkins swell orange, cabbage heads close, wheat stands gold,
+    // the Pumpkin Fair is three days away and nearly won.
     world.seasonIndex = 2;
-    const autumnPlan = ["pumpkin", "wheat", "pumpkin", "carrot", "lavender", "pumpkin", "wheat", "tomato"];
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 8; col++) sow(world, col, row, autumnPlan[(col + row) % 8]);
+    const autumnPlan = ["pumpkin", "cabbage", "wheat", "pumpkin", "onion", "cabbage"];
+    for (let row = 0; row < 2; row++) for (let col = 0; col < COLS; col++) sow(world, col, row, autumnPlan[(col + row * 2) % 6]);
+    growDays(world, 6);
+    plantAll(world, 7);
+    growDays(world, 4);
+    harvestReady(world, 5);
+    // sell the wheat and onions toward the fair; keep pumpkins in the basket for the frame
+    if (world.basket.wheat > 0) world.sellBasket("wheat", true);
+    if (world.basket.onion > 0) world.sellBasket("onion", true);
+    if (world.basket.cabbage > 0) world.sellBasket("cabbage", true);
+    plantAll(world, 2);
+    world.weather = "cloud";
+    return { tool: "feed", bed: { col: 3, row: 2 }, watering: false, seed: "pumpkin" };
+  }
+  if (name === "finale") {
+    // Day 14 closes: the Autumn Pumpkin Fair ledger over the harvest garden — Champion.
+    world.seasonIndex = 2;
+    plantAll(world, 1);
+    growDays(world, 6);
+    for (let k = 0; k < 2; k++) {
+      harvestReady(world, 8);
+      sellAll(world);
+      plantAll(world, k + 3);
+      growDays(world, 2);
     }
-    plantAll(world, 3);
-    growDays(world, 11);
-    for (let k = 0; k < 3; k++) {
-      harvestReady(world, 10);
-      deliverOrders(world, 4);
-    }
+    harvestReady(world, 8);
+    sellAll(world);
     plantAll(world, 5);
-    growDays(world, 2);
-    world.day = 24;
+    growDays(world, 1);
+    world.day = 14;
+    world.seasonOver = true;
+    if (world.deliveredTotal >= world.festival.goal && !world.festivalWon) {
+      world.festivalWon = true;
+      world.coins += world.festival.prize;
+      world.earned += world.festival.prize;
+    }
     world.weather = "sun";
-    return { tool: "harvest", bed: { col: 2, row: 1 }, watering: false, seed: "pumpkin" };
+    return { tool: "harvest", bed: { col: 2, row: 1 }, watering: false, seed: "pumpkin", finale: true };
   }
-  // cover: late Spring, Day 8 — back rows ready, front rows just sprouting,
-  // every one of the 40 beds at work, gardener pouring, fair under way.
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 8; col++) sow(world, col, row, ALL_CROPS[(col + row * 2) % ALL_CROPS.length]);
-  }
-  growDays(world, 5);
-  for (let col = 0; col < 8; col++) sow(world, col, 2, ALL_CROPS[(col + 3) % ALL_CROPS.length]);
+  // cover: Spring, Day 9 — a growth staircase the eye can climb: glasshouse beds READY,
+  // then mature, budding, and fresh sprouts at the front, gardener mid-pour.
+  for (let col = 0; col < COLS; col++) sow(world, col, 0, PLAN[(col * 2 + 1) % PLAN.length]);
+  growDays(world, 4);
+  for (let col = 0; col < COLS; col++) sow(world, col, 1, PLAN[(col * 2 + 4) % PLAN.length]);
   growDays(world, 2);
-  for (let col = 0; col < 8; col++) sow(world, col, 3, ALL_CROPS[(col + 1) % ALL_CROPS.length]);
+  for (let col = 0; col < COLS; col++) sow(world, col, 2, PLAN[(col * 2 + 7) % PLAN.length]);
   growDays(world, 1);
-  for (let col = 0; col < 8; col++) sow(world, col, 4, ALL_CROPS[(col + 5) % ALL_CROPS.length]);
-  for (let k = 0; k < 4; k++) {
-    harvestReady(world, 2);
-    deliverOrders(world, 2);
-  }
+  for (let col = 0; col < COLS; col++) sow(world, col, 3, PLAN[(col * 2 + 10) % PLAN.length]);
+  harvestReady(world, 3);
+  // save one heirloom seed from whatever ripened first, sell one line toward the
+  // festival, and leave the rest in the basket so the harvest inventory shows
+  const ripe = Object.keys(world.basket).find((id) => world.basket[id] > 0);
+  if (ripe) world.saveHeirloomSeed(ripe);
+  const sellable = Object.keys(world.basket).find((id) => world.basket[id] > 1);
+  if (sellable) world.sellBasket(sellable, true);
   plantAll(world, 6);
-  growDays(world, 2);
-  world.bedAt(3, 1).moisture = 1;
+  growDays(world, 1); // replanted beds break ground as sprouts, never bare seed dots
+  world.bedAt(2, 3).moisture = 1;
   world.weather = "sun";
-  world.seeds = { radish: 3, carrot: 2, wheat: 3, tomato: 2, lavender: 1, strawberry: 2, pumpkin: 1 };
-  return { tool: "water", bed: { col: 3, row: 2 }, watering: true, seed: "tomato" };
+  world.seeds = { radish: 3, carrot: 2, onion: 2, cabbage: 1, wheat: 2, bean: 2, tomato: 2, lavender: 1, sunflower: 1, strawberry: 1, melon: 1, pumpkin: 1 };
+  return { tool: "water", bed: { col: 4, row: 3 }, watering: true, seed: "tomato" };
 }
 
 export { CROP_BY_ID };

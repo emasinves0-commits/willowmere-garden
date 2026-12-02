@@ -22,10 +22,10 @@ function blip(freq, dur, type = "sine", gain = 0.12, slide = 0) {
   g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
   osc.connect(g).connect(ac.destination);
   osc.start();
-  osc.stop(ac.currentTime + dur + 0.02);
+  osc.stop(ac.currentTime + dur);
 }
 
-function noiseBurst(dur, gain = 0.08, freq = 1800) {
+function noiseBurst(dur, gain = 0.08) {
   const ac = ensureCtx();
   if (!ac) return;
   const len = Math.floor(ac.sampleRate * dur);
@@ -34,21 +34,18 @@ function noiseBurst(dur, gain = 0.08, freq = 1800) {
   for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
   const src = ac.createBufferSource();
   src.buffer = buf;
-  const filter = ac.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = freq;
   const g = ac.createGain();
   g.gain.value = gain;
-  src.connect(filter).connect(g).connect(ac.destination);
+  src.connect(g).connect(ac.destination);
   src.start();
 }
 
 export const sfx = {
-  plant() { blip(220, 0.12, "triangle", 0.14, -90); noiseBurst(0.08, 0.05, 700); },
-  water() { noiseBurst(0.45, 0.1, 2400); blip(520, 0.2, "sine", 0.05, -160); },
-  feed() { blip(160, 0.16, "triangle", 0.13, -50); noiseBurst(0.12, 0.06, 500); },
-  harvest() { blip(660, 0.12, "sine", 0.12); setTimeout(() => blip(880, 0.16, "sine", 0.12), 70); setTimeout(() => blip(1174, 0.2, "sine", 0.1), 140); },
-  coin() { blip(988, 0.09, "square", 0.06); setTimeout(() => blip(1318, 0.14, "square", 0.06), 60); },
-  dawn() { blip(523, 0.18, "sine", 0.09); setTimeout(() => blip(659, 0.18, "sine", 0.09), 130); setTimeout(() => blip(784, 0.3, "sine", 0.1), 260); noiseBurst(0.3, 0.03, 3200); },
-  deny() { blip(180, 0.14, "sawtooth", 0.05, -40); },
+  plant() { blip(220, 0.12, "triangle", 0.14, -90); },
+  water() { noiseBurst(0.35, 0.07); blip(520, 0.2, "sine", 0.05, -160); },
+  feed() { noiseBurst(0.18, 0.1); blip(160, 0.14, "triangle", 0.1, -40); },
+  harvest() { blip(660, 0.12, "sine", 0.12); setTimeout(() => blip(880, 0.16, "sine", 0.1), 70); },
+  sell() { blip(990, 0.1, "triangle", 0.12); setTimeout(() => blip(1320, 0.14, "triangle", 0.09), 60); },
+  dawn() { blip(740, 0.1, "sine", 0.07, 120); setTimeout(() => blip(880, 0.12, "sine", 0.06, 90), 120); },
+  denied() { blip(180, 0.16, "square", 0.06, -50); },
 };
